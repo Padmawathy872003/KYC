@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>KYC Registration</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Sora:wght@300;400;600&display=swap" rel="stylesheet"/>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:#080c10;
+      --panel:#0d1117;
+      --border:#1a2333;
+      --accent:#00d4aa;
+      --danger:#ff4d6d;
+      --text:#c9d1d9;
+      --muted:#4a5568;
+      --mono:'Share Tech Mono', monospace;
+      --sans:'Sora', sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      min-height:100vh;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.6);
+    }
+
+    h1 {
+      text-align:center;
+      margin-bottom:20px;
+      color:#fff;
+    }
+
+    .field { margin-bottom:20px; }
+
+    input {
+      width:100%;
+      padding:12px;
+      border-radius:8px;
+      border:1px solid var(--border);
+      background:#111;
+      color:white;
+      font-family: var(--mono);
+    }
+
+    /* ✅ CONNECT BUTTON (MATCHES OLD STYLE) */
+    .connect-btn {
+      width:100%;
+      margin-bottom:10px;
+      padding:12px;
+      background:transparent;
+      border:1px solid var(--accent);
+      color:var(--accent);
+      border-radius:8px;
+      font-family: var(--mono);
+      cursor:pointer;
+      transition:0.2s;
+    }
+
+    .connect-btn:hover {
+      background:rgba(0,212,170,0.1);
+    }
+
+    /* SUBMIT BUTTON */
+    .btn {
+      width:100%;
+      padding:14px;
+      background:var(--accent);
+      color:#000;
+      border:none;
+      border-radius:8px;
+      font-weight:600;
+      cursor:pointer;
+    }
+
+    .result {
+      margin-top:24px;
+      display:none;
+    }
+
+    .result.show { display:block; }
+
+    .result-box {
+      background: rgba(0,212,170,.05);
+      border:1px solid rgba(0,212,170,.2);
+      padding:14px;
+      border-radius:8px;
+      font-family: var(--mono);
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration:none;
+      display:block;
+      margin-top:10px;
+    }
+
+  </style>
+</head>
+
+<body>
+
+<div class="card">
+
+  <h1>KYC Registration</h1>
+
+  <div class="field">
+    <input id="name" placeholder="Full name"/>
+  </div>
+
+  <div class="field">
+    <input id="email" placeholder="Email"/>
+  </div>
+
+  <div class="field">
+    <input id="address" placeholder="Address"/>
+  </div>
+
+  <!-- CONNECT -->
+  <button class="connect-btn" onclick="connectWallet()">
+    Connect Wallet
+  </button>
+
+  <!-- SUBMIT -->
+  <button class="btn" onclick="submitKYC()">
+    Submit KYC
+  </button>
+
+  <!-- RESULT -->
+  <div class="result" id="resultBox">
+    <div class="result-box" id="statusMsg"></div>
+    <a id="viewTx" target="_blank">View Transaction</a>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/web3@latest/dist/web3.min.js"></script>
+
+<script>
+let web3;
+let userAccount;
+
+// CONNECT WALLET
+async function connectWallet() {
+  if (window.ethereum) {
+    web3 = new Web3(window.ethereum);
+
+    const accounts = await window.ethereum.request({
+      method: "eth_requestAccounts"
+    });
+
+    userAccount = accounts[0];
+    alert("Connected: " + userAccount);
+  } else {
+    alert("Install MetaMask");
+  }
+}
+
+// CONTRACT
+const contractAddress = "0x37905143C35A426084d67f68CDf4A497afD66841";
+
+const contractABI = [
+  {
+    "inputs":[{"internalType":"string","name":"report_uri","type":"string"}],
+    "name":"registerKYC",
+    "outputs":[{"internalType":"bool","name":"","type":"bool"}],
+    "stateMutability":"nonpayable",
+    "type":"function"
+  }
+];
+
+// SUBMIT
+async function submitKYC() {
+
+  const name = document.getElementById("name").value;
+  const email = document.getElementById("email").value;
+  const address = document.getElementById("address").value;
+
+  if (!userAccount) {
+    alert("Connect wallet first");
+    return;
+  }
+
+  try {
+    const resp = await fetch("/submit-kyc", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({name,email,address})
+    });
+
+    const data = await resp.json();
+    const ipfsHash = data.ipfs_hash;
+
+    const contract = new web3.eth.Contract(contractABI, contractAddress);
+
+    const tx = await contract.methods
+      .registerKYC(ipfsHash)
+      .send({from:userAccount});
+
+    // ✅ CLEAN OUTPUT
+    document.getElementById("statusMsg").innerText =
+      "✔ KYC Submitted Successfully\n✔ Stored securely on blockchain\n✔ TX: " +
+      tx.transactionHash.slice(0,10) + "...";
+
+    document.getElementById("viewTx").href =
+      "https://sepolia.etherscan.io/tx/" + tx.transactionHash;
+
+    document.getElementById("resultBox").classList.add("show");
+
+  } catch (err) {
+    alert(err.message);
+  }
+}
+</script>
+
+</body>
+</html>
